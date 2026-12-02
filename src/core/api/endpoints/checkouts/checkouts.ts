@@ -28,6 +28,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  DeleteApiV1CheckoutsTokenSearchesLookupId200,
   ErrorBody,
   GetApiV1CheckoutsToken200,
   PostApiV1CheckoutsTokenCancel200,
@@ -126,7 +127,6 @@ export function useGetApiV1CheckoutsToken<TData = Awaited<ReturnType<typeof getA
  token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
 export function useGetApiV1CheckoutsToken<TData = Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError = ErrorType<ErrorBody>>(
  token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
@@ -178,7 +178,6 @@ export function useGetApiV1CheckoutsTokenSuspense<TData = Awaited<ReturnType<typ
  token: string, options?: { query?:Partial<UseSuspenseQueryOptions<Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
   ):  UseSuspenseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
 export function useGetApiV1CheckoutsTokenSuspense<TData = Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError = ErrorType<ErrorBody>>(
  token: string, options?: { query?:Partial<UseSuspenseQueryOptions<Awaited<ReturnType<typeof getApiV1CheckoutsToken>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
@@ -316,4 +315,64 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getPostApiV1CheckoutsTokenCancelMutationOptions(options), queryClient);
+    }
+    export const deleteApiV1CheckoutsTokenSearchesLookupId = (
+    token: string,
+    lookupId: string,
+ options?: SecondParameter<typeof http>,signal?: AbortSignal
+) => {
+
+
+      return http<DeleteApiV1CheckoutsTokenSearchesLookupId200>(
+      {url: `/api/v1/checkouts/${token}/searches/${lookupId}`, method: 'DELETE', signal
+    },
+      options);
+    }
+
+
+
+
+export const getDeleteApiV1CheckoutsTokenSearchesLookupIdMutationKey = () => ['deleteApiV1CheckoutsTokenSearchesLookupId'] as const;
+
+export const getDeleteApiV1CheckoutsTokenSearchesLookupIdMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>, TError,DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>, TError,DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1CheckoutsTokenSearchesLookupIdMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>, DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables> = (props) => {
+          const {token,lookupId} = props ?? {};
+
+          return  deleteApiV1CheckoutsTokenSearchesLookupId(token,lookupId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1CheckoutsTokenSearchesLookupIdMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>>
+
+    export type DeleteApiV1CheckoutsTokenSearchesLookupIdMutationError = ErrorType<ErrorBody>
+    export type DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables = {token: string;lookupId: string}
+
+    export const useDeleteApiV1CheckoutsTokenSearchesLookupId = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>, TError,DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1CheckoutsTokenSearchesLookupId>>,
+        TError,
+        DeleteApiV1CheckoutsTokenSearchesLookupIdMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1CheckoutsTokenSearchesLookupIdMutationOptions(options), queryClient);
     }

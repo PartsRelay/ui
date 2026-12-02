@@ -290,6 +290,7 @@ function seed(): Stored[] {
       createdAt: subMinutes(now, minutes).toISOString(),
       cached: options?.cached ?? true,
       gone: options?.gone,
+      outcome: null,
     }
   })
 }
@@ -488,7 +489,7 @@ export const lookupMocks = [
       ...(read.parts ? [] : ['parts']),
     ]
     if (missing.length > 0 || !read.parts) {
-      return { data: { ...read, missing, reply: null, lookup: null } }
+      return { data: { ...read, missing, reply: '', orderUrl: null, lookup: null } }
     }
 
     const query = read.parts
@@ -496,7 +497,7 @@ export const lookupMocks = [
     if (UNCLEAR.test(query)) {
       const reply = WHICH_PADS[languageOf(request)]!
 
-      return { data: { ...read, missing, reply, lookup: null } }
+      return { data: { ...read, missing, reply, orderUrl: null, lookup: null } }
     }
 
     return archive((state) => {
@@ -513,11 +514,18 @@ export const lookupMocks = [
         searcher: user(me),
         createdAt: new Date().toISOString(),
         cached: true,
+        outcome: null,
       }
       state.lookups.push(settled(running))
 
       return {
-        data: { ...read, missing, reply: null, lookup: lookupOf(running, languageOf(request)) },
+        data: {
+          ...read,
+          missing,
+          reply: '',
+          orderUrl: null,
+          lookup: lookupOf(running, languageOf(request)),
+        },
       }
     })
   }),

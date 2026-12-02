@@ -1,19 +1,49 @@
 import {
+  getDeleteApiV1CheckoutsTokenSearchesLookupIdMockHandler,
   getGetApiV1CheckoutsTokenMockHandler,
   getPostApiV1CheckoutsTokenCancelMockHandler,
   getPostApiV1CheckoutsTokenConfirmMockHandler,
 } from '@/core/api/endpoints/checkouts/checkouts.msw'
 import type {
   CheckoutObject,
+  CheckoutSearch,
   OrderItem,
   PostApiV1CheckoutsTokenConfirmBody,
 } from '@/core/api/models'
 import { apiBody, fail, rejected } from '@/mocks/errors'
 import { categoriesOf, languageOf } from '@/mocks/lookups'
 
-type Decision = Pick<CheckoutObject, 'status' | 'items'>
+// A search of an order, with the categories it found
+type Search = Omit<CheckoutSearch, 'categories'> & { nodeIds: string[] }
+
+// An order behind a link, as the mocks keep it
+type MockOrder = Pick<CheckoutObject, 'status' | 'chatUrl' | 'items'> & { searches: Search[] }
+
+type Saved = Pick<CheckoutObject, 'status' | 'items'> & { removed: number[] }
 
 const EXPIRED = 'expired'
+const MAX_ITEMS = 50
+const MAX_QUANTITY = 99
+
+// The demo order: two vehicles of a workshop on WhatsApp
+const DEMO: Search[] = [
+  {
+    id: 1,
+    plate: 'AB123CD',
+    vin: 'ZFA31200003456789',
+    query: 'Front brake pads',
+    vehicleDescription: 'Fiat Panda 1.2',
+    nodeIds: ['g4'],
+  },
+  {
+    id: 2,
+    plate: 'FT915ZR',
+    vin: 'WVWZZZAUZHW204411',
+    query: 'Oil filter',
+    vehicleDescription: 'Volkswagen Golf VII 2.0 TDI',
+    nodeIds: ['g1'],
+  },
+]
 
 // What the seller loaded: the other parts show no price or stock
 const STOCK: Record<string, { price: string; currency: string; available: number }> = {
@@ -21,7 +51,7 @@ const STOCK: Record<string, { price: string; currency: string; available: number
   'GDB1891': { price: '39.50', currency: 'EUR', available: 0 },
 }
 
-function stocked(categories: CheckoutObject['categories']): CheckoutObject['categories'] {
+function stocked(categories: CheckoutSearch['categories']): CheckoutSearch['categories'] {
   return categories.map((category) => ({
     ...category,
     units: category.units.map((unit) => ({
@@ -33,10 +63,8 @@ function stocked(categories: CheckoutObject['categories']): CheckoutObject['cate
     })),
   }))
 }
-const MAX_ITEMS = 50
-const MAX_QUANTITY = 99
 
-function decisions<T>(change: (state: Record<string, Decision>) => T): T {
+function demos<T>(change: (state: Record<string, Saved>) => T): T {
   const state = JSON.parse(sessionStorage.getItem('mock.checkouts') ?? '{}')
   const result = change(state)
   sessionStorage.setItem('mock.checkouts', JSON.stringify(state))
@@ -44,62 +72,93 @@ function decisions<T>(change: (state: Record<string, Decision>) => T): T {
   return result
 }
 
-function checkoutOf(token: string, request: Request): CheckoutObject {
+function orderOf(token: string): MockOrder {
   if (token === EXPIRED) {
     fail(404, 'checkout-not-found', 'The checkout link is not valid or has expired')
   }
 
-  const decision: Decision | undefined = decisions((state) => state[token])
+  const saved: Saved | undefined = demos((state) => state[token])
 
   return {
-    status: decision?.status ?? 'open',
-    company: 'Redwood Parts Ltd',
-    plate: 'AB123CD',
-    vin: 'ZFA31200003456789',
-    query: 'front brake pads',
-    vehicleDescription: 'Fiat Panda 1.2',
+    status: saved?.status ?? 'open',
     chatUrl: 'https://wa.me/390287341190',
-    categories: decision ? [] : stocked(categoriesOf(['g4'], languageOf(request))),
-    items: decision?.items ?? [],
+    searches: DEMO.filter(({ id }) => !saved?.removed.includes(id)),
+    items: saved?.items ?? [],
   }
 }
 
-function decide(token: string, request: Request, decision: (open: CheckoutObject) => Decision) {
-  const open = checkoutOf(token, request)
+function save(token: string, order: MockOrder) {
+  demos((state) => {
+    state[token] = {
+      status: order.status,
+      items: order.items,
+      removed: DEMO.flatMap(({ id }) =>
+        order.searches.some((search) => search.id === id) ? [] : [id]
+      ),
+    }
+  })
+}
 
-  if (open.status !== 'open') {
+function viewOf(order: MockOrder, request: Request): CheckoutObject {
+  const open = order.status === 'open'
+
+  return {
+    status: order.status,
+    company: 'Redwood Parts Ltd',
+    chatUrl: order.chatUrl,
+    searches: order.searches.map(({ nodeIds, ...search }) => ({
+      ...search,
+      categories: open ? stocked(categoriesOf(nodeIds, languageOf(request))) : [],
+    })),
+    items: order.items,
+  }
+}
+
+// An open order, or 409 like the core
+function openOrder(token: string) {
+  const order = orderOf(token)
+
+  if (order.status !== 'open') {
     fail(409, 'checkout-closed', 'The order was already confirmed or cancelled')
   }
 
-  const decided = decision(open)
-  decisions((state) => void (state[token] = decided))
-
-  return { data: { ...open, categories: [], ...decided } }
+  return order
 }
 
-function offers({ categories }: CheckoutObject): Omit<OrderItem, 'quantity'>[] {
-  return categories
-    .flatMap((category) => category.units)
-    .flatMap((unit) => unit.original)
-    .flatMap((part) => [
-      { original: true, code: part.code, brand: null, description: part.name },
-      ...part.aftermarket.map(({ code, brand, description }) => ({
-        original: false,
-        code,
-        brand,
-        description,
-      })),
-    ])
+function offers(order: CheckoutObject): Omit<OrderItem, 'quantity'>[] {
+  return order.searches.flatMap((search) =>
+    search.categories
+      .flatMap((category) => category.units)
+      .flatMap((unit) => unit.original)
+      .flatMap((part) => [
+        {
+          lookupId: search.id,
+          original: true,
+          code: part.code,
+          brand: null,
+          description: part.name,
+        },
+        ...part.aftermarket.map(({ code, brand, description }) => ({
+          lookupId: search.id,
+          original: false,
+          code,
+          brand,
+          description,
+        })),
+      ])
+  )
 }
 
-function ordered(open: CheckoutObject, picks: unknown): OrderItem[] {
+function ordered(view: CheckoutObject, picks: unknown): OrderItem[] {
   const items: PostApiV1CheckoutsTokenConfirmBody['items'] = Array.isArray(picks) ? picks : []
 
   if (items.length === 0) return rejected('items', 'array.minLength')
   if (items.length > MAX_ITEMS) return rejected('items', 'array.maxLength')
 
-  return items.map(({ code, brand = null, quantity }, index) => {
-    const offer = offers(open).find((item) => item.code === code && item.brand === brand)
+  return items.map(({ lookupId, code, brand = null, quantity }, index) => {
+    const offer = offers(view).find(
+      (item) => item.lookupId === lookupId && item.code === code && item.brand === brand
+    )
 
     if (!Number.isInteger(quantity) || quantity < 1)
       return rejected(`items.${index}.quantity`, 'min')
@@ -112,17 +171,41 @@ function ordered(open: CheckoutObject, picks: unknown): OrderItem[] {
 
 export const checkoutMocks = [
   getGetApiV1CheckoutsTokenMockHandler(({ params, request }) => ({
-    data: checkoutOf(String(params.token), request),
+    data: viewOf(orderOf(String(params.token)), request),
   })),
   getPostApiV1CheckoutsTokenConfirmMockHandler(async ({ params, request }) => {
+    const token = String(params.token)
+    const order = openOrder(token)
     const { items } = await apiBody<PostApiV1CheckoutsTokenConfirmBody>(request)
+    const decided = {
+      ...order,
+      status: 'confirmed' as const,
+      items: ordered(viewOf(order, request), items),
+    }
+    save(token, decided)
 
-    return decide(String(params.token), request, (open) => ({
-      status: 'confirmed',
-      items: ordered(open, items),
-    }))
+    return { data: viewOf(decided, request) }
   }),
-  getPostApiV1CheckoutsTokenCancelMockHandler(({ params, request }) =>
-    decide(String(params.token), request, () => ({ status: 'cancelled', items: [] }))
-  ),
+  getPostApiV1CheckoutsTokenCancelMockHandler(({ params, request }) => {
+    const token = String(params.token)
+    const decided = { ...openOrder(token), status: 'cancelled' as const, items: [] }
+    save(token, decided)
+
+    return { data: viewOf(decided, request) }
+  }),
+  getDeleteApiV1CheckoutsTokenSearchesLookupIdMockHandler(({ params, request }) => {
+    const token = String(params.token)
+    const order = openOrder(token)
+    const id = Number(params.lookupId)
+    const rest = order.searches.filter((search) => search.id !== id)
+
+    if (rest.length === order.searches.length) return { data: viewOf(order, request) }
+
+    // The last vehicle out cancels the order, which still names it
+    const changed =
+      rest.length > 0 ? { ...order, searches: rest } : { ...order, status: 'cancelled' as const }
+    save(token, changed)
+
+    return { data: viewOf(changed, request) }
+  }),
 ]

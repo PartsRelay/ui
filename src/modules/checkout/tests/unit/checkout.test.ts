@@ -6,6 +6,7 @@ import {
   checkoutView,
   insideWhatsapp,
   NOT_LOADED,
+  orderedByVehicle,
   orderItems,
   pieces,
   priceOf,
@@ -36,7 +37,9 @@ const unit = (name: string | null, original: ReturnType<typeof part>[]) => ({
   original,
 })
 
-const categories: CheckoutObject['categories'] = [
+type Search = CheckoutObject['searches'][number]
+
+const brakes: Search['categories'] = [
   {
     id: 'g4',
     name: 'Front brake pads',
@@ -53,16 +56,79 @@ const categories: CheckoutObject['categories'] = [
   },
 ]
 
-describe('checkoutView', () => {
-  const view = checkoutView({ categories })
+const search = (id: number, overrides: Partial<Search>): Search => ({
+  id,
+  plate: null,
+  vin: null,
+  query: null,
+  vehicleDescription: null,
+  categories: [],
+  ...overrides,
+})
 
-  it('lists every part once, the original before its matches', () => {
+const panda = search(7, {
+  plate: 'AB123CD',
+  vin: 'ZFA31200003456789',
+  query: 'Front brake pads',
+  vehicleDescription: 'Fiat Panda 1.2',
+  categories: brakes,
+})
+
+// The same part twice in its search, and the same code in another vehicle
+const golf = search(9, {
+  vin: 'WVWZZZAUZHW204411',
+  query: 'Oil filter',
+  categories: [
+    { id: 'g1', name: 'Oil filter', units: [unit(null, [part('46402682'), part('46402682')])] },
+  ],
+})
+
+describe('checkoutView', () => {
+  const view = checkoutView({ searches: [panda, golf] })
+
+  it('lists every part of each vehicle once, the original before its matches', () => {
     expect(view.articles).toEqual(
       [
-        { index: 0, original: true, code: '77367141', brand: null, description: 'Part 77367141' },
-        { index: 1, original: false, code: 'P 23 141', brand: 'BREMBO', description: null },
-        { index: 2, original: false, code: 'GDB1891', brand: null, description: null },
-        { index: 3, original: true, code: '46402682', brand: null, description: 'Part 46402682' },
+        {
+          key: '7|OEM|77367141',
+          lookupId: 7,
+          original: true,
+          code: '77367141',
+          brand: null,
+          description: 'Part 77367141',
+        },
+        {
+          key: '7|BREMBO|P 23 141',
+          lookupId: 7,
+          original: false,
+          code: 'P 23 141',
+          brand: 'BREMBO',
+          description: null,
+        },
+        {
+          key: '7||GDB1891',
+          lookupId: 7,
+          original: false,
+          code: 'GDB1891',
+          brand: null,
+          description: null,
+        },
+        {
+          key: '7|OEM|46402682',
+          lookupId: 7,
+          original: true,
+          code: '46402682',
+          brand: null,
+          description: 'Part 46402682',
+        },
+        {
+          key: '9|OEM|46402682',
+          lookupId: 9,
+          original: true,
+          code: '46402682',
+          brand: null,
+          description: 'Part 46402682',
+        },
       ].map((article) => ({ ...unknown, ...article, ...(article.brand && stock) }))
     )
   })
@@ -76,24 +142,62 @@ describe('checkoutView', () => {
     expect(priceOf({ price: '48.90', currency: null }, 'en-US')).toBe(NOT_LOADED)
   })
 
-  it('groups the parts by unit, named after the category when the unit has no name', () => {
-    expect(view.groups.map(({ key, name, parts }) => [key, name, parts.length])).toEqual([
-      ['g4:0', 'Front brakes', 1],
-      ['g4:1', 'Front brake pads', 1],
+  it('shows each vehicle with its parts grouped by unit', () => {
+    expect(view.vehicles.map(({ key, title }) => [key, title])).toEqual([
+      [7, 'AB123CD - Fiat Panda 1.2'],
+      [9, 'WVWZZZAUZHW204411'],
     ])
-    expect(view.groups[0]!.parts[0]).toMatchObject({ key: 'g4:0:0', position: '4' })
-    expect(view.groups[0]!.parts[0]!.articles).toEqual(view.articles.slice(0, 3))
+    const [pandaView, golfView] = view.vehicles
+
+    expect(pandaView!.groups.map(({ key, name, parts }) => [key, name, parts.length])).toEqual([
+      ['7:g4:0', 'Front brakes', 1],
+      ['7:g4:1', 'Front brake pads', 1],
+    ])
+    expect(pandaView!.groups[0]!.parts[0]).toMatchObject({ key: '7:g4:0:0', position: '4' })
+    expect(pandaView!.groups[0]!.parts[0]!.articles).toEqual(view.articles.slice(0, 3))
+    expect(golfView!.groups[0]!.parts).toHaveLength(1)
   })
 
-  it('orders only the parts with a quantity', () => {
-    const quantities = [2, 0, 1, 0]
+  it('orders the quantities of the parts still on the page only', () => {
+    const quantities = {
+      '7|OEM|77367141': 2,
+      '7||GDB1891': 1,
+      '9|OEM|46402682': 3,
+      // A vehicle taken out of the order meanwhile
+      '5|OEM|55256470': 4,
+    }
 
     expect(orderItems(view.articles, quantities)).toEqual([
-      { code: '77367141', brand: null, quantity: 2 },
-      { code: 'GDB1891', brand: null, quantity: 1 },
+      { lookupId: 7, code: '77367141', brand: null, quantity: 2 },
+      { lookupId: 7, code: 'GDB1891', brand: null, quantity: 1 },
+      { lookupId: 9, code: '46402682', brand: null, quantity: 3 },
     ])
-    expect(pieces(quantities)).toBe(3)
-    expect(pieces([])).toBe(0)
+    expect(pieces(view.articles, quantities)).toBe(6)
+    expect(pieces(view.articles, {})).toBe(0)
+    // The other vehicle out: its quantities stay off the order
+    const pandaOnly = checkoutView({ searches: [panda] })
+    expect(pieces(pandaOnly.articles, quantities)).toBe(3)
+  })
+
+  it('names the parts ordered under the vehicle they are for', () => {
+    const item = (lookupId: number, code: string) => ({
+      lookupId,
+      original: true,
+      code,
+      brand: null,
+      description: null,
+      quantity: 1,
+    })
+
+    expect(
+      orderedByVehicle({
+        searches: [panda, golf, search(11, { plate: 'DK318MP' })],
+        items: [item(9, '46402682'), item(7, '77367141')],
+      })
+    ).toEqual([
+      { key: 7, title: 'AB123CD - Fiat Panda 1.2', items: [item(7, '77367141')] },
+      { key: 9, title: 'WVWZZZAUZHW204411', items: [item(9, '46402682')] },
+    ])
   })
 })
 

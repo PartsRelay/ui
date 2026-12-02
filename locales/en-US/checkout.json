@@ -16,18 +16,32 @@
   "close": "You can close this page.",
   "confirmed": {
     "title": "Order sent",
-    "description": "{company} received your order. The confirmation is in your WhatsApp chat."
+    "description": "{company} received your order. The confirmation is in your WhatsApp chat.",
+    "description-web": "{company} received the order."
   },
   "cancelled": {
     "title": "Order cancelled",
-    "description": "Nothing was sent to {company}. Search again on WhatsApp to order."
+    "description": "Nothing was sent to {company}. Search again on WhatsApp to order.",
+    "description-web": "Nothing was sent to {company}. Search again to order."
   },
   "unavailable": {
     "title": "This link is no longer valid",
-    "description": "It has expired or the search is no longer available. Search again on WhatsApp to get a new link."
+    "description": "It expired, or the search is no longer available. Search again to get a new one."
   },
   "decline": {
     "title": "Close without ordering?",
-    "description": "The link closes and nothing is sent to {company}. To order later, search again on WhatsApp."
+    "description": "The link closes and nothing is sent to {company}. To order later, search again on WhatsApp.",
+    "description-web": "The link closes and nothing is sent to {company}. To order later, search again."
+  },
+  "description-web": "Choose the parts you need and confirm: {company} receives the order.",
+  "searching": "The searches of this order are still running: the parts show up here once they end.",
+  "remove": "Take {vehicle} out of the order",
+  "remove-short": "Remove",
+  "remove-vehicle": {
+    "title": "Take {vehicle} out of the order?",
+    "description": "Its parts leave this order. You can ask the assistant on WhatsApp to put it back.",
+    "description-web": "Its parts leave this order. You can ask the assistant to put it back.",
+    "last": "It is the only vehicle left: the order is cancelled and nothing is sent to {company}.",
+    "last-web": "It is the only vehicle left: the order is cancelled and nothing is sent to {company}."
   }
 }

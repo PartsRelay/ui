@@ -1,6 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
 
 const CHAT = 'https://wa.me/390287341190'
+const PANDA = 'AB123CD - Fiat Panda 1.2'
+const GOLF = 'FT915ZR - Volkswagen Golf VII 2.0 TDI'
 const WHATSAPP =
   'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 WhatsApp/2.26.1'
 
@@ -13,7 +15,8 @@ async function choose(page: Page) {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Order from Redwood Parts Ltd' })
   ).toBeVisible()
-  await expect(page.getByText('AB123CD · Fiat Panda 1.2 · front brake pads')).toBeVisible()
+  await expect(page.getByRole('region', { name: PANDA })).toBeVisible()
+  await expect(page.getByRole('region', { name: GOLF })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm order' })).toBeDisabled()
 
   await page.getByRole('button', { name: 'One more of BREMBO P 23 141' }).click()
@@ -33,9 +36,51 @@ test('orders the chosen parts and goes back to the WhatsApp chat', async ({ page
 
   await page.goto('/checkout?token=demo')
   await expect(page.getByRole('heading', { level: 1, name: 'Order sent' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 3, name: PANDA })).toBeVisible()
   await expect(page.getByText('2 × BREMBO P 23 141')).toBeVisible()
   await expect(page.getByText('1 × OEM 46402682')).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(2)
+})
+
+test('takes a vehicle out of the order and keeps the parts chosen for the other', async ({
+  page,
+}) => {
+  await open(page)
+  await choose(page)
+  const golf = page.getByRole('region', { name: GOLF })
+  await golf.getByRole('button', { name: 'One more of UFI 23.123.00' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '4 parts chosen' })).toBeVisible()
+
+  await golf.getByRole('button', { name: `Take ${GOLF} out of the order` }).click()
+  const dialog = page.getByRole('alertdialog', { name: `Take ${GOLF} out of the order?` })
+  await expect(dialog).toContainText('You can ask the assistant on WhatsApp to put it back.')
+  await dialog.getByRole('button', { name: 'Remove' }).click()
+
+  await expect(golf).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: '3 parts chosen' })).toBeVisible()
+  await page.getByRole('button', { name: 'Confirm order' }).click()
+  await page.waitForURL(CHAT)
+
+  await page.goto('/checkout?token=demo')
+  await expect(page.getByText('2 × BREMBO P 23 141')).toBeVisible()
+  await expect(page.getByText('UFI 23.123.00')).toBeHidden()
+  await expect(page.getByRole('heading', { level: 3, name: GOLF })).toBeHidden()
+})
+
+test('cancels the order when its last vehicle is taken out', async ({ page }) => {
+  await open(page)
+  const remove = async (vehicle: string, text: string) => {
+    await page.getByRole('button', { name: `Take ${vehicle} out of the order` }).click()
+    const dialog = page.getByRole('alertdialog', { name: `Take ${vehicle} out of the order?` })
+    await expect(dialog).toContainText(text)
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+  }
+
+  await remove(GOLF, 'Its parts leave this order.')
+  await remove(PANDA, 'It is the only vehicle left: the order is cancelled')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Order cancelled' })).toBeVisible()
+  await expect(page.getByText('Nothing was sent to Redwood Parts Ltd.')).toBeVisible()
 })
 
 test('shows the price and the stock of a part, a dash when not loaded', async ({ page }) => {
@@ -95,7 +140,7 @@ test('tells when the link is expired or missing', async ({ page }) => {
 
 test('opens in the language of the link', async ({ page }) => {
   const request = page.waitForRequest('**/api/v1/checkouts/demo')
-  await page.goto('/checkout?token=demo&lng=it-IT')
+  await page.goto('/checkout?token=demo&lang=it-IT')
 
   await expect(
     page.getByRole('heading', { level: 1, name: 'Ordina da Redwood Parts Ltd' })
@@ -108,7 +153,7 @@ test('opens in the language of the link', async ({ page }) => {
 test('keeps the language of the browser when the link asks for one the app lacks', async ({
   page,
 }) => {
-  await page.goto('/checkout?token=demo&lng=fr-FR')
+  await page.goto('/checkout?token=demo&lang=fr-FR')
 
   await expect(
     page.getByRole('heading', { level: 1, name: 'Order from Redwood Parts Ltd' })

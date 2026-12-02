@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/query-core'
 import {
+  deleteApiV1CheckoutsTokenSearchesLookupId,
   getGetApiV1CheckoutsTokenQueryKey,
   getGetApiV1CheckoutsTokenQueryOptions,
   postApiV1CheckoutsTokenCancel,
@@ -29,4 +30,19 @@ export async function decideCheckout(
   client.setQueryData(key, decided)
 
   return decided.data
+}
+
+// Takes the search of a vehicle out of the order; the last one cancels it
+export async function removeSearch(client: QueryClient, token: string, lookupId: number) {
+  const key = getGetApiV1CheckoutsTokenQueryKey(token)
+  const removed = await deleteApiV1CheckoutsTokenSearchesLookupId(token, String(lookupId)).catch(
+    async (error: unknown) => {
+      await client.invalidateQueries({ queryKey: key })
+      throw error
+    }
+  )
+
+  client.setQueryData(key, removed)
+
+  return removed.data
 }

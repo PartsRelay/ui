@@ -9,6 +9,7 @@ import {
   CircleAlertIcon,
   PackageSearchIcon,
   PaperclipIcon,
+  ReceiptTextIcon,
   RotateCcwIcon,
   ScanTextIcon,
   XIcon,
@@ -38,12 +39,14 @@ import {
   assistantReply,
   IMAGE_TYPES,
   MAX_MESSAGE_LENGTH,
+  awaitsOutcome,
   messageOf,
+  messageRequest,
   readOfLookup,
   requestOfLookup,
   retryable,
+  searchOutcome,
   searchTrace,
-  threadRequest,
   type TraceStep,
 } from '@/modules/lookups/core/message-search'
 import { useSearchMessage } from '@/modules/lookups/ui/hooks/use-search-message'
@@ -188,19 +191,35 @@ function UserTurn({ text, images }: { text: string; images: Picked[] }) {
   )
 }
 
-function AssistantTurn({ reply, onRetry }: { reply: Reply; onRetry?: () => void }) {
+type AssistantTurnProps = {
+  reply: Reply
+  // Only the newest turn that started or changed a search
+  followed?: boolean
+  // The search kept in the address, followed whatever its state
+  kept?: boolean
+  onRetry?: () => void
+}
+
+function AssistantTurn({ reply, followed = true, kept = false, onRetry }: AssistantTurnProps) {
   const { t } = useTranslation()
   const read = reply.state === 'read' ? reply.read : undefined
   const error = reply.state === 'failed' ? reply.error : undefined
-  const lookupId = read?.lookup?.id
+  // A turn that started or changed a search tells how it ends
+  const searched = followed && (kept || read?.lookup?.status === 'running')
+  const lookupId = searched ? read?.lookup?.id : undefined
   const polled = useQuery({
     ...lookupQuery(lookupId ?? 0),
     enabled: lookupId !== undefined,
-    refetchInterval: ({ state }) => (state.data?.data.status === 'running' ? 2000 : false),
+    refetchInterval: ({ state }) =>
+      awaitsOutcome(state.data?.data, state.dataUpdateCount) ? 2000 : false,
   })
-  const lookup = polled.data ?? read?.lookup ?? undefined
-  const steps = searchTrace({ sending: reply.state === 'sending', error, read, lookup })
-  const answer = assistantReply({ error, read, lookup })
+  const lookup = searched ? (polled.data ?? read?.lookup ?? undefined) : undefined
+  const ended = lookup && lookup.status !== 'running' ? lookup : undefined
+  const steps = searchTrace({ sending: reply.state === 'sending', error, read, lookup }, searched)
+  const answer = assistantReply({ error, read })
+  const outcome = searchOutcome(ended)
+  // The page of the order: with these words, or once the search ended with parts
+  const orderUrl = read?.orderUrl ?? ended?.orderUrl ?? null
 
   return (
     <article aria-label={t('lookups.ai.assistant')}>
@@ -215,17 +234,31 @@ function AssistantTurn({ reply, onRetry }: { reply: Reply; onRetry?: () => void 
             ))}
           </Trace>
           {answer && (
-            <p className="text-base leading-relaxed">
+            <p className="text-base leading-relaxed whitespace-pre-wrap">
               {typeof answer === 'string' ? answer : t(...answer)}
             </p>
           )}
-          {lookup && lookup.status !== 'running' && (
-            <Button asChild variant="outline" size="sm" className="w-fit">
-              <Link to="/lookups/$lookupId" params={{ lookupId: String(lookup.id) }}>
-                {t('lookups.ai.open')}
-                <ArrowRightIcon data-icon="inline-end" />
-              </Link>
-            </Button>
+          {outcome && <p className="text-base leading-relaxed whitespace-pre-wrap">{outcome}</p>}
+          {(orderUrl || ended) && (
+            <div className="flex flex-wrap gap-2">
+              {orderUrl && (
+                <Button asChild size="sm">
+                  {/* Own tab keeps the chat; opener shares the mock data */}
+                  <a href={orderUrl} target="_blank" rel="opener">
+                    <ReceiptTextIcon data-icon="inline-start" />
+                    {t('lookups.ai.order')}
+                  </a>
+                </Button>
+              )}
+              {ended && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/lookups/$lookupId" params={{ lookupId: String(ended.id) }}>
+                    {t('lookups.ai.open')}
+                    <ArrowRightIcon data-icon="inline-end" />
+                  </Link>
+                </Button>
+              )}
+            </div>
           )}
           {onRetry && (
             <Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
@@ -240,11 +273,15 @@ function AssistantTurn({ reply, onRetry }: { reply: Reply; onRetry?: () => void 
 }
 
 // The search kept in the address, after a reload
-function KeptSearch({ lookup }: { lookup: LookupObject }) {
+function KeptSearch({ lookup, followed }: { lookup: LookupObject; followed: boolean }) {
   return (
     <>
       <UserTurn text={requestOfLookup(lookup)} images={[]} />
-      <AssistantTurn reply={{ state: 'read', read: readOfLookup(lookup) }} />
+      <AssistantTurn
+        reply={{ state: 'read', read: readOfLookup(lookup) }}
+        followed={followed}
+        kept
+      />
     </>
   )
 }
@@ -270,6 +307,8 @@ export function NewLookupPage() {
   const navigate = route.useNavigate()
   const { plate, vin, query, lookupId } = route.useSearch()
   const [keptId] = useState(lookupId)
+  // The chat of this page: the core remembers its messages
+  const [conversation] = useState(() => crypto.randomUUID())
   const kept = useQuery({ ...lookupQuery(keptId ?? 0), enabled: keptId !== undefined })
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -287,6 +326,16 @@ export function NewLookupPage() {
   const sending = turns.some(({ reply }) => reply.state === 'sending')
   const error = blank ? message('lookups.ai.errors.empty') : null
   const last = turns.at(-1)
+  // The newest turn that started or changed each search follows it
+  const newest = new Map(
+    turns.flatMap(({ id, reply }) =>
+      reply.state === 'read' && reply.read.lookup?.status === 'running'
+        ? [[reply.read.lookup.id, id] as const]
+        : []
+    )
+  )
+  const follows = ({ id, reply }: Turn) =>
+    reply.state !== 'read' || !reply.read.lookup || newest.get(reply.read.lookup.id) === id
 
   useEffect(() => {
     shown.current = [...images, ...turns.flatMap((turn) => turn.images)]
@@ -365,15 +414,11 @@ export function NewLookupPage() {
     }
 
     const turnId = turns.length + 1
-    const body = threadRequest([
-      ...turns.map((turn) => ({
-        text: turn.text,
-        images: turn.images.map(({ file }) => file),
-        started: turn.reply.state === 'read' && Boolean(turn.reply.read.lookup),
-        failed: turn.reply.state === 'failed',
-      })),
-      { text: said, images: images.map(({ file }) => file) },
-    ])
+    const body = messageRequest(
+      conversation,
+      said,
+      images.map(({ file }) => file)
+    )
     // Asks only once the turn is there to take the answer
     const send = () => {
       sliding.current = false
@@ -438,12 +483,13 @@ export function NewLookupPage() {
           className={cn('flex flex-col gap-8', started && 'flex-1 pt-2 pb-8')}
         >
           {restoring && <KeptSkeleton />}
-          {kept.data && <KeptSearch lookup={kept.data} />}
+          {kept.data && <KeptSearch lookup={kept.data} followed={!newest.has(kept.data.id)} />}
           {turns.map((turn) => (
             <Fragment key={turn.id}>
               <UserTurn text={turn.text} images={turn.images} />
               <AssistantTurn
                 reply={turn.reply}
+                followed={follows(turn)}
                 onRetry={
                   turn === last && turn.reply.state === 'failed' && retryable(turn.reply.error)
                     ? () => retry(turn)

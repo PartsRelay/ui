@@ -11,7 +11,7 @@ import type {
   PostApiV1CheckoutsTokenConfirmBody,
 } from '@/core/api/models'
 import { apiBody, fail, rejected } from '@/mocks/errors'
-import { categoriesOf, languageOf } from '@/mocks/lookups'
+import { categoriesOf, chatOrder, languageOf, ORDER_TOKEN, saveChatOrder } from '@/mocks/lookups'
 
 // A search of an order, with the categories it found
 type Search = Omit<CheckoutSearch, 'categories'> & { nodeIds: string[] }
@@ -72,10 +72,19 @@ function demos<T>(change: (state: Record<string, Saved>) => T): T {
   return result
 }
 
+// The id of an order a chat of the page opened, else null
+const chatOrderId = (token: string) =>
+  token.startsWith(ORDER_TOKEN) ? Number(token.slice(ORDER_TOKEN.length)) : null
+
 function orderOf(token: string): MockOrder {
-  if (token === EXPIRED) {
+  const chat = chatOrderId(token)
+  const order = chat === null ? null : chatOrder(chat)
+
+  if (token === EXPIRED || (chat !== null && !order)) {
     fail(404, 'checkout-not-found', 'The checkout link is not valid or has expired')
   }
+  // The order of a member: nothing to say on WhatsApp
+  if (order) return { ...order, chatUrl: null }
 
   const saved: Saved | undefined = demos((state) => state[token])
 
@@ -88,6 +97,12 @@ function orderOf(token: string): MockOrder {
 }
 
 function save(token: string, order: MockOrder) {
+  const chat = chatOrderId(token)
+
+  if (chat !== null) {
+    return saveChatOrder(chat, { ...order, searches: order.searches.map(({ id }) => id) })
+  }
+
   demos((state) => {
     state[token] = {
       status: order.status,

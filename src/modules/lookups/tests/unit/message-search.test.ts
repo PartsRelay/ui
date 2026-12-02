@@ -5,15 +5,16 @@ import { coreError } from '@/modules/contacts/tests/unit/fixtures'
 import {
   addImages,
   assistantReply,
+  awaitsOutcome,
   MAX_IMAGE_BYTES,
-  MAX_MESSAGE_LENGTH,
   messageError,
   messageOf,
+  messageRequest,
   readOfLookup,
   requestOfLookup,
   retryable,
+  searchOutcome,
   searchTrace,
-  threadRequest,
 } from '@/modules/lookups/core/message-search'
 import { lookupFixture } from '@/modules/lookups/tests/unit/fixtures'
 
@@ -58,18 +59,16 @@ describe('message search', () => {
     expect(full.refused).toBe(2)
   })
 
-  it('shows the reading, then what was read and what is missing', () => {
+  it('shows the reading, then what was read, and nothing for words alone', () => {
     expect(searchTrace({ ...idle, sending: true })).toEqual([
       { key: 'read', status: 'running', title: message('lookups.ai.trace.reading') },
     ])
     expect(searchTrace({ ...idle, read: read({ plate: null, missing: ['vehicle'] }) })).toEqual([
       { key: 'read', title: message('lookups.ai.trace.read'), description: 'front brake pads' },
-      {
-        key: 'missing-vehicle',
-        status: 'error',
-        title: message('lookups.ai.trace.missing-vehicle'),
-      },
     ])
+    expect(
+      searchTrace({ ...idle, read: read({ plate: null, parts: null, reply: 'Ciao!' }) })
+    ).toEqual([])
     expect(searchTrace({ ...idle, error: new Error('down') })).toMatchObject([
       { key: 'read', status: 'error', title: message('lookups.ai.trace.read-failed') },
     ])
@@ -104,6 +103,8 @@ describe('message search', () => {
         lookup: lookupFixture(7, { status: 'vehicle_not_found', categories: undefined }),
       }).at(-1)
     ).toMatchObject({ status: 'error', title: message('lookups.ai.trace.vehicle-not-found') })
+    // A newer turn follows the search: this one shows what it read only
+    expect(searchTrace({ ...idle, read: started, lookup: lookupFixture(7) }, false)).toHaveLength(1)
   })
 
   it('puts the errors of the fields under the request', () => {
@@ -134,92 +135,69 @@ describe('message search', () => {
     )
   })
 
-  it('sends the messages since the last search as one request', () => {
+  it('sends one message of the chat of the page at a time', () => {
     const plate = photo('libretto.jpg')
+    const chat = 'b6f1d3f0-0c5e-4f5e-9f43-2a4e0c4bdf0e'
 
+    expect(messageRequest(chat, ' sin ', [plate])).toEqual({
+      conversation: chat,
+      message: 'sin',
+      images: [plate],
+    })
+    expect(messageRequest(chat, '  ', [plate])).toEqual({ conversation: chat, images: [plate] })
+    expect(messageRequest(chat, 'ant', [])).toEqual({ conversation: chat, message: 'ant' })
+  })
+
+  it('answers with the words of the assistant, before and after a search starts', () => {
+    const answer = (said: LookupMessageObject) => assistantReply({ error: null, read: said })
+
+    expect(assistantReply({ error: null, read: undefined })).toBeNull()
+    expect(answer(read({ reply: 'Front or rear?' }))).toBe('Front or rear?')
     expect(
-      threadRequest([
-        { text: 'Brake pads for AB 123 CD', images: [], started: true },
-        { text: 'Oil filter', images: [plate] },
-        { text: 'Down, try later', images: [], failed: true },
-        { text: ' GH 482 KL ', images: [] },
-      ])
-    ).toEqual({ message: 'Oil filter\nGH 482 KL', images: [plate] })
-    expect(threadRequest([{ text: '  ', images: [] }])).toEqual({})
+      answer(read({ reply: 'Search started.', lookup: lookupFixture(7, { status: 'running' }) }))
+    ).toBe('Search started.')
+    expect(answer(read({ reply: '' }))).toBeNull()
   })
 
-  it('keeps the newest photos and words of a long thread', () => {
-    const photos = ['1', '2', '3', '4', '5'].map((name) => photo(`${name}.jpg`))
-    const body = threadRequest([
-      { text: 'a'.repeat(1500), images: photos.slice(0, 3) },
-      { text: 'b'.repeat(1000), images: photos.slice(3) },
-    ])
-
-    expect(body.images).toEqual(photos.slice(1))
-    expect(body.message).toHaveLength(MAX_MESSAGE_LENGTH)
-    expect(body.message?.endsWith('b'.repeat(1000))).toBe(true)
-  })
-
-  it('asks in words for what is missing', () => {
-    const answer = (said: LookupMessageObject) =>
-      assistantReply({ error: null, read: said, lookup: undefined })
-
-    expect(assistantReply({ error: null, read: undefined, lookup: undefined })).toBeNull()
-    expect(answer(read({ plate: null, parts: null, missing: ['vehicle', 'parts'] }))).toEqual(
-      message('lookups.ai.reply.missing-both')
-    )
-    expect(answer(read({ plate: null, missing: ['vehicle'] }))).toEqual(
-      message('lookups.ai.reply.missing-vehicle')
-    )
-    expect(answer(read({ parts: null, missing: ['parts'] }))).toEqual(
-      message('lookups.ai.reply.missing-parts', { vehicle: 'AB123CD' })
-    )
-  })
-
-  it('answers with the question of the assistant until the search starts', () => {
-    const asked = read({ reply: 'Front or rear?' })
-    const answer = (said: LookupMessageObject) =>
-      assistantReply({ error: null, read: said, lookup: undefined })
-
-    expect(answer(asked)).toBe('Front or rear?')
-    expect(answer(read({ ...asked, parts: null, missing: ['parts'] }))).toBe('Front or rear?')
-    expect(answer(read({ ...asked, lookup: lookupFixture(7, { status: 'running' }) }))).toBeNull()
-  })
-
-  it('tells the outcome of the search once it ends', () => {
+  it('tells the end of a search in the words of the assistant, once they come', () => {
     const running = lookupFixture(7, { status: 'running', categories: undefined })
-    const answer = (lookup: Parameters<typeof lookupFixture>[1]) =>
-      assistantReply({
-        error: null,
-        read: read({ lookup: running }),
-        lookup: lookupFixture(7, lookup),
-      })
+    const written = lookupFixture(7, { outcome: 'Here is the order page for AB12CDE.' })
 
-    expect(answer({ status: 'running', categories: undefined })).toBeNull()
-    expect(answer({})).toEqual(
-      message('lookups.ai.reply.found', {
-        count: 1,
-        vehicle: 'Ford Fiesta 1.0',
-        categories: 'Oil filter',
-      })
+    expect(searchOutcome(undefined)).toBeNull()
+    expect(searchOutcome(running)).toBeNull()
+    expect(searchOutcome(lookupFixture(7))).toBeNull()
+    expect(searchOutcome(written)).toBe('Here is the order page for AB12CDE.')
+  })
+
+  it('waits for the words of a search that ended, for a minute at most', () => {
+    const running = lookupFixture(7, { status: 'running', categories: undefined })
+
+    expect(awaitsOutcome(undefined, 0)).toBe(false)
+    expect(awaitsOutcome(running, 100)).toBe(true)
+    expect(awaitsOutcome(lookupFixture(7), 3)).toBe(true)
+    expect(awaitsOutcome(lookupFixture(7), 30)).toBe(false)
+    expect(awaitsOutcome(lookupFixture(7, { outcome: 'Done.' }), 3)).toBe(false)
+  })
+
+  it('names the order button in under 20 characters in every language, as on WhatsApp', () => {
+    const files = import.meta.glob<{ ai: { order: string } }>(
+      '../../../../../locales/*/lookups.json',
+      {
+        eager: true,
+        import: 'default',
+      }
     )
-    expect(answer({ categories: [] })).toEqual(message('lookups.ai.reply.done'))
-    expect(answer({ status: 'not_matched', categories: [] })).toEqual(
-      message('lookups.ai.reply.not-matched', {
-        vehicle: 'Ford Fiesta 1.0',
-        parts: 'Oil filter change',
-      })
-    )
-    expect(answer({ status: 'vehicle_not_found', vehicleDescription: null })).toEqual(
-      message('lookups.ai.reply.vehicle-not-found', { identifier: 'WF0FXXGCDFKA12345' })
-    )
-    expect(answer({ status: 'failed' })).toEqual(message('lookups.ai.reply.failed'))
+
+    expect(Object.keys(files)).toHaveLength(2)
+    for (const [path, { ai }] of Object.entries(files)) {
+      expect(ai.order.length, path).toBeLessThan(20)
+    }
   })
 
   it('answers a refused request with its reason, and offers to send again the others', () => {
     const refused = coreError(422, 'validation-error', [{ field: 'message', rule: 'maxLength' }])
 
-    expect(assistantReply({ error: refused, read: undefined, lookup: undefined })).toEqual(
+    expect(assistantReply({ error: refused, read: undefined })).toEqual(
       message('lookups.ai.errors.message')
     )
     expect(retryable(refused)).toBe(false)

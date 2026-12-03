@@ -36,7 +36,8 @@ export function readOfLookup(lookup: LookupObject): LookupMessageObject {
     plate: lookup.plate,
     parts: lookup.query,
     missing: [],
-    reply: null,
+    reply: '',
+    orderUrl: null,
     lookup,
   }
 }

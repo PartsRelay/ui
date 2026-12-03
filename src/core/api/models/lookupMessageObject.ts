@@ -7,6 +7,13 @@
 import type { Lookup } from './lookup';
 
 export interface LookupMessageObject {
+  /** The words of the assistant */
+  reply: string;
+  /**
+     * The page of the order that goes with the words
+     * @nullable
+     */
+  orderUrl: string | null;
   /** @nullable */
   vin: string | null;
   /** @nullable */
@@ -14,7 +21,5 @@ export interface LookupMessageObject {
   /** @nullable */
   parts: string | null;
   missing: string[];
-  /** @nullable */
-  reply: string | null;
   lookup: Lookup | null;
 }

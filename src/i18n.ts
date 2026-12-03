@@ -44,7 +44,12 @@ void i18n
     supportedLngs: locales,
     load: 'currentOnly',
     fallbackLng: 'en-US',
-    detection: { order: ['querystring', 'localStorage', 'navigator'], caches: ['localStorage'] },
+    // The links of the core give the language in lang
+    detection: {
+      order: ['querystring', 'localStorage', 'navigator'],
+      lookupQuerystring: 'lang',
+      caches: ['localStorage'],
+    },
     parseMissingKeyHandler: (key) =>
       key.startsWith('errors.') ? i18n.t('errors.unknown-error') : key,
   })

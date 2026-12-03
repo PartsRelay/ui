@@ -26,5 +26,12 @@ export interface LookupObject {
   /** @nullable */
   vehicleDescription?: string | null;
   categories?: LookupCategory[];
+  /** @nullable */
+  orderUrl?: string | null;
+  /**
+     * The words of the assistant once the search ended
+     * @nullable
+     */
+  outcome: string | null;
   createdAt: string;
 }

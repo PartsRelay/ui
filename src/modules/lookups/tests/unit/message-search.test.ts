@@ -22,7 +22,8 @@ const read = (overrides: Partial<LookupMessageObject> = {}): LookupMessageObject
   plate: 'AB123CD',
   parts: 'front brake pads',
   missing: [],
-  reply: null,
+  reply: '',
+  orderUrl: null,
   lookup: null,
   ...overrides,
 })
@@ -120,7 +121,8 @@ describe('message search', () => {
       plate: 'AB12CDE',
       parts: 'Oil filter change',
       missing: [],
-      reply: null,
+      reply: '',
+      orderUrl: null,
       lookup,
     })
   })

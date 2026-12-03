@@ -24,6 +24,7 @@ export function unitFixture(overrides: Partial<CatalogUnit> = {}): CatalogUnit {
 
 export function lookupFixture(id: number, overrides: Partial<LookupObject> = {}): LookupObject {
   return {
+    outcome: null,
     id,
     plate: 'AB12CDE',
     vin: 'WF0FXXGCDFKA12345',

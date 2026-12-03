@@ -8,6 +8,8 @@
 export type PostApiV1LookupsMessageBody = {
   /** @maxLength 2000 */
   message?: string;
+  /** The chat of the page, kept by the assistant between its messages */
+  conversation?: string;
   /** @maxItems 4 */
   images?: (Blob | File)[];
 };

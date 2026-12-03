@@ -15,6 +15,17 @@ const answered = (page: Page) => chat(page).getByRole('article', { name: 'Assist
 
 const send = (page: Page) => page.getByRole('button', { name: 'Search', exact: true }).click()
 
+// Sends a message of the chat, then waits for its reply
+async function say(page: Page, text: string) {
+  const before = await asked(page).count()
+  await request(page).fill(text)
+  await send(page)
+  await expect(asked(page)).toHaveCount(before + 1)
+  await expect(answered(page).last()).not.toContainText('Reading the request')
+}
+
+const orderLink = (turn: Locator) => turn.getByRole('link', { name: 'Choose and order' })
+
 // Asks the assistant, then opens the result once the search ends
 async function startSearch(page: Page, message: string) {
   await page.getByRole('link', { name: 'New search' }).first().click()
@@ -451,7 +462,7 @@ test.describe('the new search chat', () => {
       await send(page)
 
       await expect(answered(page)).toContainText(
-        'I found 1 category for Fiat Panda 1.2: Front brake pads.'
+        'Here is the order page for AB123CD - Fiat Panda 1.2, tell me if you want to add anything else.'
       )
     })
 
@@ -463,9 +474,16 @@ test.describe('the new search chat', () => {
       await expect(request(page)).toHaveValue('')
       await expect(request(page)).toBeFocused()
       await expect(answered(page)).toContainText('AB123CD · Front brake pads')
+      await expect(answered(page)).toContainText(
+        'Ok, search started for AB123CD - Fiat Panda 1.2: Front brake pads.'
+      )
       await expect(answered(page)).toContainText('Identified the vehicle')
       await expect(answered(page)).toContainText(
-        'I found 1 category for Fiat Panda 1.2: Front brake pads.'
+        'Here is the order page for AB123CD - Fiat Panda 1.2, tell me if you want to add anything else.'
+      )
+      await expect(answered(page).getByRole('link', { name: 'Choose and order' })).toHaveAttribute(
+        'href',
+        /\/checkout\?token=order-1&lang=en-US$/
       )
 
       await answered(page).getByRole('link', { name: 'Open the result' }).click()
@@ -479,9 +497,8 @@ test.describe('the new search chat', () => {
       await request(page).fill('Oil filter')
       await send(page)
 
-      await expect(answered(page)).toContainText('No plate or VIN')
       await expect(answered(page)).toContainText(
-        'I need the plate or the VIN of the vehicle: write it here, or attach a photo of the registration document.'
+        'Which vehicle is it for? Write the plate or the VIN, or attach a photo.'
       )
       await expect(page.getByRole('link', { name: 'Open the result' })).toHaveCount(0)
       await expect(page).toHaveURL('/lookups/new')
@@ -492,14 +509,19 @@ test.describe('the new search chat', () => {
       await expect(asked(page)).toHaveCount(2)
       await expect(answered(page).last()).toContainText('GH482KL · Oil filter')
       await expect(answered(page).last()).toContainText(
-        'I found 1 category for Fiat Panda 1.2 8V: Oil filter.'
+        'Here is the order page for GH482KL - Fiat Panda 1.2 8V, tell me if you want to add anything else.'
       )
       await expect(page).toHaveURL(/\/lookups\/new\?lookupId=\d+$/)
 
+      // The chat remembers the vehicle: the same search changes
       await request(page).fill('Air filter')
       await send(page)
 
-      await expect(answered(page).last()).toContainText('No plate or VIN')
+      await expect(answered(page).last()).toContainText(
+        'Ok, I change the search for GH482KL - Fiat Panda 1.2 8V: Air filter.'
+      )
+      await expect(answered(page).last()).toContainText('Found the parts')
+      await expect(answered(page).nth(1).getByText('Found the parts')).toHaveCount(0)
     })
 
     test('the assistant asks what is not clear, and the answer starts the search', async ({
@@ -508,7 +530,7 @@ test.describe('the new search chat', () => {
       await request(page).fill('Pads for GH 482 KL')
       await send(page)
 
-      await expect(answered(page)).toContainText('GH482KL · Pads')
+      await expect(answered(page)).toContainText('GH482KL')
       await expect(answered(page)).toContainText('Front or rear brake pads?')
       await expect(page.getByRole('link', { name: 'Open the result' })).toHaveCount(0)
       await expect(page).toHaveURL('/lookups/new')
@@ -516,8 +538,9 @@ test.describe('the new search chat', () => {
       await request(page).fill('Front')
       await send(page)
 
+      await expect(answered(page).last()).toContainText('GH482KL · Front pads')
       await expect(answered(page).last()).toContainText(
-        'I found 1 category for Fiat Panda 1.2 8V: Front brake pads.'
+        'Here is the order page for GH482KL - Fiat Panda 1.2 8V, tell me if you want to add anything else.'
       )
       await expect(page).toHaveURL(/\/lookups\/new\?lookupId=\d+$/)
     })
@@ -616,6 +639,171 @@ test.describe('the new search chat', () => {
     await expect(request(page)).toHaveValue('XY123ZZ Oil filter')
   })
 
+  test.describe('the example of the chat, as on WhatsApp', () => {
+    // The made up VINs of the example
+    const FIESTA = '2FTDF15H5ECA94266'
+    const PANDA = '4T1C11AK4PU168240'
+
+    test.beforeEach(async ({ page }) => {
+      await page.getByRole('link', { name: 'New search' }).first().click()
+      await expect(request(page)).toBeVisible()
+    })
+
+    test('lights of a Ford Fiesta, then a Fiat Panda in a new order, then both in one', async ({
+      page,
+    }) => {
+      await say(page, 'ciao mi servirebbe fanale')
+      await expect(answered(page).last()).toContainText(
+        'Ciao! Mi mandi la targa o il VIN, va bene anche una foto? Il fanale è anteriore o posteriore, destro o sinistro?'
+      )
+
+      await page.locator('input[type=file]').setInputFiles({
+        name: `libretto-${FIESTA}.jpg`,
+        mimeType: 'image/jpeg',
+        buffer: Buffer.from('jpeg'),
+      })
+      await say(page, 'sin')
+      await expect(answered(page).last()).toContainText(
+        `Ok ${FIESTA}, fanale sinistro: anteriore o posteriore?`
+      )
+
+      await say(page, 'ant')
+      await expect(answered(page).last()).toContainText(
+        `Ok, ricerca partita per ${FIESTA} - Ford Fiesta: Fanale anteriore sinistro.`
+      )
+
+      await say(page, 'anche quello posteriore')
+      const fiesta = answered(page).last()
+      await expect(fiesta).toContainText(
+        `Ok, modifico la ricerca per ${FIESTA} - Ford Fiesta: Fanale anteriore sinistro, Fanale posteriore sinistro.`
+      )
+      await expect(fiesta).toContainText(
+        `Ecco la pagina ordine per ${FIESTA} - Ford Fiesta, dimmi se vuoi aggiungere altro.`
+      )
+      await expect(orderLink(fiesta)).toHaveAttribute(
+        'href',
+        /\/checkout\?token=order-1&lang=it-IT$/
+      )
+      // The changed search is followed by the newest turn only
+      await expect(orderLink(answered(page).nth(2))).toHaveCount(0)
+
+      await say(page, `${PANDA} filtro olio`)
+      await expect(answered(page).last()).toContainText(
+        `Vuoi annullare l'ordine precedente per ${FIESTA} - Ford Fiesta?`
+      )
+      await expect(orderLink(answered(page).last())).toHaveCount(0)
+
+      await say(page, 'si')
+      const panda = answered(page).last()
+      await expect(panda).toContainText(
+        `Ok, ordine annullato. Cerco filtro olio per ${PANDA} - Fiat Panda.`
+      )
+      await expect(panda).toContainText(
+        `Ecco la pagina ordine per ${PANDA} - Fiat Panda, dimmi se vuoi aggiungere altro.`
+      )
+      await expect(orderLink(panda)).toHaveAttribute('href', /token=order-2&lang=it-IT$/)
+
+      await say(page, 'rivoglio anche la ford fiesta')
+      const both = answered(page).last()
+      await expect(both).toContainText(
+        `Ok, ordine ${FIESTA} - Ford Fiesta ripristinato, lo aggiungo all'ordine ${PANDA} - Fiat Panda.`
+      )
+      await expect(orderLink(both)).toHaveAttribute('href', /token=order-2&lang=it-IT$/)
+      // Putting it back keeps the words that ended the search of the Fiesta
+      await expect(answered(page).nth(3)).toContainText(
+        `Ecco la pagina ordine per ${FIESTA} - Ford Fiesta, dimmi se vuoi aggiungere altro.`
+      )
+
+      // The order page speaks the language of the chat and holds both vehicles
+      await page.goto((await orderLink(both).getAttribute('href'))!)
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Ordina da Redwood Parts Ltd' })
+      ).toBeVisible()
+      await expect(page.getByRole('region', { name: `${PANDA} - Fiat Panda` })).toBeVisible()
+      await expect(page.getByRole('region', { name: `${FIESTA} - Ford Fiesta` })).toBeVisible()
+      await expect(page.getByText('Fanale posteriore sinistro').first()).toBeVisible()
+      await expect(page.getByText('Filtro olio').first()).toBeVisible()
+    })
+
+    test('a no adds the other vehicle to the same order, and the order can be listed', async ({
+      page,
+    }) => {
+      await say(page, `${FIESTA} fanale anteriore sinistro`)
+      await expect(orderLink(answered(page).last())).toBeVisible()
+      await say(page, `${PANDA} filtro olio`)
+      await expect(answered(page).last()).toContainText("Vuoi annullare l'ordine precedente")
+
+      await say(page, 'no')
+      const kept = answered(page).last()
+      await expect(kept).toContainText(
+        `Ok, aggiungo ${PANDA} - Fiat Panda allo stesso ordine: filtro olio.`
+      )
+      await expect(orderLink(kept)).toHaveAttribute('href', /token=order-1&lang=it-IT$/)
+
+      await say(page, "cosa c'è nel mio ordine?")
+      const listed = answered(page).last()
+      await expect(listed).toContainText(
+        `Nell'ordine: ${FIESTA} - Ford Fiesta: Fanale anteriore sinistro; ${PANDA} - Fiat Panda: filtro olio.`
+      )
+      await expect(orderLink(listed)).toHaveAttribute('href', /token=order-1&lang=it-IT$/)
+    })
+
+    test('cancels an order only after asking, and a message off the point drops the question', async ({
+      page,
+    }) => {
+      await say(page, `${FIESTA} fanale anteriore sinistro`)
+      await expect(orderLink(answered(page).last())).toBeVisible()
+
+      await say(page, "annulla l'ordine")
+      await expect(answered(page).last()).toContainText(
+        `Vuoi annullare l'ordine per ${FIESTA} - Ford Fiesta?`
+      )
+      await say(page, 'che tempo fa domani?')
+      await say(page, 'si')
+      await expect(answered(page).last()).toContainText(
+        `Quali ricambi ti servono per ${FIESTA} - Ford Fiesta?`
+      )
+
+      await say(page, "annulla l'ordine")
+      await say(page, 'si')
+      await expect(answered(page).last()).toContainText("Ok, ho annullato l'ordine.")
+
+      await page.goto('/checkout?token=order-1&lang=it-IT')
+      await expect(page.getByRole('heading', { level: 1, name: 'Ordine annullato' })).toBeVisible()
+    })
+
+    test('a vehicle taken out on the order page can be put back from the chat', async ({
+      page,
+    }) => {
+      await say(page, `${FIESTA} fanale anteriore sinistro`)
+      await say(page, `${PANDA} filtro olio`)
+      await say(page, 'no')
+      const link = orderLink(answered(page).last())
+      await expect(link).toBeVisible()
+      const chat = page.url()
+
+      await page.goto((await link.getAttribute('href'))!)
+      await page.getByRole('button', { name: `Togli ${FIESTA} - Ford Fiesta dall'ordine` }).click()
+      const dialog = page.getByRole('alertdialog')
+      // An order of the web chat: nothing about WhatsApp
+      await expect(dialog).toContainText("Puoi chiedere all'assistente di rimetterlo.")
+      await dialog.getByRole('button', { name: 'Togli' }).click()
+      await expect(page.getByRole('region', { name: `${FIESTA} - Ford Fiesta` })).toBeHidden()
+
+      // The link chose Italian for this browser: back to its own language
+      await page.evaluate(() => localStorage.removeItem('i18nextLng'))
+      await page.goto(chat)
+      // The page shows again the search kept in its address
+      await expect(asked(page)).toHaveCount(1)
+      await say(page, `rivoglio ${FIESTA}`)
+      await expect(answered(page).last()).toContainText(
+        `Ok, ordine ${FIESTA} - Ford Fiesta ripristinato, lo aggiungo all'ordine ${PANDA} - Fiat Panda.`
+      )
+      await page.goto((await orderLink(answered(page).last()).getAttribute('href'))!)
+      await expect(page.getByRole('region', { name: `${FIESTA} - Ford Fiesta` })).toBeVisible()
+    })
+  })
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } })
 
@@ -630,7 +818,9 @@ test.describe('the new search chat', () => {
       await request(page).fill('Oil filter')
       await send(page)
 
-      await expect(answered(page).last()).toContainText('No plate or VIN')
+      await expect(answered(page).last()).toContainText(
+        'Ok, I change the search for AB123CD - Fiat Panda 1.2: Oil filter.'
+      )
       await expect(request(page)).toBeInViewport()
       await expect(answered(page).last()).toBeInViewport()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

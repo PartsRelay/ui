@@ -65,18 +65,10 @@ export function addImages(current: File[], added: File[]) {
   }
 }
 
-function readStep({ vin, plate, parts }: LookupMessageObject): TraceStep {
+function readStep({ vin, plate, parts }: LookupMessageObject): TraceStep | null {
   const description = [vin, plate, parts].filter(Boolean).join(' · ')
 
-  return { key: 'read', title: message('lookups.ai.trace.read'), description }
-}
-
-function missingSteps({ missing }: LookupMessageObject): TraceStep[] {
-  return missing.map((what) => ({
-    key: `missing-${what}`,
-    status: 'error',
-    title: message(`lookups.ai.trace.missing-${what === 'vehicle' ? 'vehicle' : 'parts'}`),
-  }))
+  return description ? { key: 'read', title: message('lookups.ai.trace.read'), description } : null
 }
 
 function vehicleStep(lookup: LookupObject): TraceStep {
@@ -114,8 +106,11 @@ function searchSteps(lookup: LookupObject): TraceStep[] {
   }
 }
 
-// The steps the assistant took, for the Trace of a search
-export function searchTrace({ sending, error, read, lookup }: Search): TraceStep[] {
+// The steps the assistant took; a search only in the turn that follows it
+export function searchTrace(
+  { sending, error, read, lookup }: Search,
+  followed = true
+): TraceStep[] {
   if (sending) {
     return [{ key: 'read', status: 'running', title: message('lookups.ai.trace.reading') }]
   }
@@ -131,9 +126,10 @@ export function searchTrace({ sending, error, read, lookup }: Search): TraceStep
   }
   if (!read) return []
 
-  const started = lookup ?? read.lookup ?? undefined
+  const started = followed ? (lookup ?? read.lookup ?? undefined) : undefined
+  const step = readStep(read)
 
-  return [readStep(read), ...missingSteps(read), ...(started ? searchSteps(started) : [])]
+  return [...(step ? [step] : []), ...(started ? searchSteps(started) : [])]
 }
 
 export function messageError(error: unknown): Message | null {
@@ -152,75 +148,34 @@ export function retryable(error: unknown) {
   return fieldErrors(error, { message: '', images: '' }) === null
 }
 
-export type Said = { text: string; images: File[]; started?: boolean; failed?: boolean }
-
-// Messages since the last search, sent as one request
-export function threadRequest(turns: Said[]): PostApiV1LookupsMessageBody {
-  const thread = turns
-    .slice(turns.findLastIndex(({ started }) => started) + 1)
-    .filter(({ failed }) => !failed)
-  const text = thread
-    .map((said) => said.text.trim())
-    .filter(Boolean)
-    .join('\n')
-    .slice(-MAX_MESSAGE_LENGTH)
-  const images = thread.flatMap((said) => said.images).slice(-MAX_IMAGES)
-
-  return { ...(text && { message: text }), ...(images.length > 0 && { images }) }
-}
-
-function vehicleOf(lookup: LookupObject) {
-  return lookup.vehicleDescription ?? lookup.vin ?? lookup.plate ?? ''
-}
-
-function outcome(lookup: LookupObject): Message | null {
-  const categories = (lookup.categories ?? []).map(({ id, name }) => name ?? id)
-
-  switch (lookup.status) {
-    case 'running':
-      return null
-    case 'done':
-      return categories.length > 0
-        ? message('lookups.ai.reply.found', {
-            count: categories.length,
-            vehicle: vehicleOf(lookup),
-            categories: categories.join(', '),
-          })
-        : message('lookups.ai.reply.done')
-    case 'vehicle_not_found':
-      return message('lookups.ai.reply.vehicle-not-found', {
-        identifier: lookup.vin ?? lookup.plate ?? '',
-      })
-    case 'not_matched':
-      return message('lookups.ai.reply.not-matched', {
-        vehicle: vehicleOf(lookup),
-        parts: lookup.query ?? '',
-      })
-    case 'failed':
-      return message('lookups.ai.reply.failed')
+// One message of the chat of the page: the core remembers the ones before
+export function messageRequest(
+  conversation: string,
+  text: string,
+  images: File[]
+): PostApiV1LookupsMessageBody {
+  return {
+    conversation,
+    ...(text.trim() && { message: text.trim() }),
+    ...(images.length > 0 && { images }),
   }
 }
 
-// What the assistant answers under its steps: its question, or our words
-export function assistantReply({
-  error,
-  read,
-  lookup,
-}: Omit<Search, 'sending'>): Message | string | null {
+// The words of the assistant, or why the message failed
+export function assistantReply({ error, read }: Pick<Search, 'error' | 'read'>) {
   if (error) return messageError(error)
-  if (!read) return null
 
-  const started = lookup ?? read.lookup
-  if (!started && read.reply) return read.reply
+  return read?.reply || null
+}
 
-  const vehicle = !read.missing.includes('vehicle')
-  const parts = !read.missing.includes('parts')
-  if (!vehicle) {
-    return message(`lookups.ai.reply.${parts ? 'missing-vehicle' : 'missing-both'}`)
-  }
-  if (!parts) {
-    return message('lookups.ai.reply.missing-parts', { vehicle: read.vin ?? read.plate ?? '' })
-  }
+// The words of the assistant once a search ended, null until they come
+export function searchOutcome(lookup: LookupObject | undefined) {
+  return lookup && lookup.status !== 'running' ? lookup.outcome : null
+}
 
-  return started ? outcome(started) : null
+// The end of a search waits for the words of the assistant, for a minute at most
+export function awaitsOutcome(lookup: LookupObject | undefined, polls: number) {
+  if (!lookup) return false
+
+  return lookup.status === 'running' || (lookup.outcome === null && polls < 30)
 }

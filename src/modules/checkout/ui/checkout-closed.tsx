@@ -16,9 +16,7 @@ export function CheckoutClosed({ checkout }: { checkout: CheckoutObject }) {
     <Card>
       <CardHeader>
         <CardHeading level={1}>{t(`checkout.${status}.title`)}</CardHeading>
-        <CardDescription>
-          {t(`checkout.${status}.description${chatUrl ? '' : '-web'}`, { company })}
-        </CardDescription>
+        <CardDescription>{t(`checkout.${status}.description`, { company })}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6">
         {vehicles.length > 0 && (

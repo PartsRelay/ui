@@ -35,12 +35,9 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
   const remove = useRemoveSearch(token)
   const [declining, setDeclining] = useState(false)
   const [removing, setRemoving] = useState<VehicleView | null>(null)
-  const { company, chatUrl } = checkout
+  const { company } = checkout
   const { vehicles, articles } = checkoutView(checkout)
   const busy = decide.isPending || remove.isPending
-  // The confirmation comes in the chat, when the order comes from one
-  const worded = (key: string, values: Record<string, string> = {}) =>
-    t(chatUrl ? key : `${key}-web`, { company, ...values })
   const form = useForm({
     defaultValues: { quantities: {} as Quantities },
     onSubmit: ({ value }) =>
@@ -101,7 +98,7 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
         <h1 className="font-heading text-2xl font-bold wrap-anywhere">
           {t('checkout.heading', { company })}
         </h1>
-        <p className="text-muted-foreground">{worded('checkout.description')}</p>
+        <p className="text-muted-foreground">{t('checkout.description', { company })}</p>
       </header>
       {vehicles.length === 0 && (
         <p role="status" className="text-muted-foreground">
@@ -171,7 +168,7 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
       <ConfirmDialog
         open={declining}
         title={t('checkout.decline.title')}
-        description={worded('checkout.decline.description')}
+        description={t('checkout.decline.description', { company })}
         action={t('checkout.cancel')}
         pending={decide.isPending}
         onClose={() => setDeclining(false)}
@@ -180,11 +177,11 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
       <ConfirmDialog
         open={removing !== null}
         title={t('checkout.remove-vehicle.title', { vehicle: removing?.title ?? '' })}
-        description={worded(
+        description={t(
           vehicles.length > 1
             ? 'checkout.remove-vehicle.description'
             : 'checkout.remove-vehicle.last',
-          { vehicle: removing?.title ?? '' }
+          { company }
         )}
         action={t('checkout.remove-short')}
         pending={remove.isPending}

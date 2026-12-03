@@ -1,7 +1,7 @@
 {
   "title": "Ordine",
   "heading": "Ordina da {company}",
-  "description": "Scegli i ricambi che ti servono e conferma. {company} riceve l'ordine e tu trovi la conferma su WhatsApp.",
+  "description": "Scegli i ricambi che ti servono e conferma: {company} riceve l'ordine.",
   "original": "Originale",
   "price": "Prezzo",
   "availability": "Disponibili",
@@ -16,13 +16,11 @@
   "close": "Puoi chiudere questa pagina.",
   "confirmed": {
     "title": "Ordine inviato",
-    "description": "{company} ha ricevuto il tuo ordine. Trovi la conferma nella chat WhatsApp.",
-    "description-web": "{company} ha ricevuto l'ordine."
+    "description": "{company} ha ricevuto l'ordine."
   },
   "cancelled": {
     "title": "Ordine annullato",
-    "description": "Non è stato inviato nulla a {company}. Fai una nuova ricerca su WhatsApp per ordinare.",
-    "description-web": "Non è stato inviato nulla a {company}. Fai una nuova ricerca per ordinare."
+    "description": "Non è stato inviato nulla a {company}. Fai una nuova ricerca per ordinare."
   },
   "unavailable": {
     "title": "Questo link non è più valido",
@@ -30,18 +28,14 @@
   },
   "decline": {
     "title": "Chiudere senza ordinare?",
-    "description": "Il link si chiude e non viene inviato nulla a {company}. Per ordinare più tardi, fai una nuova ricerca su WhatsApp.",
-    "description-web": "Il link si chiude e non viene inviato nulla a {company}. Per ordinare più tardi, fai una nuova ricerca."
+    "description": "Il link si chiude e non viene inviato nulla a {company}. Per ordinare più tardi, fai una nuova ricerca."
   },
-  "description-web": "Scegli i ricambi che ti servono e conferma: {company} riceve l'ordine.",
   "searching": "Le ricerche di questo ordine sono ancora in corso: i ricambi compaiono qui appena finiscono.",
   "remove": "Togli {vehicle} dall'ordine",
   "remove-short": "Togli",
   "remove-vehicle": {
     "title": "Togliere {vehicle} dall'ordine?",
-    "description": "I suoi ricambi escono da questo ordine. Puoi chiedere all'assistente su WhatsApp di rimetterlo.",
-    "description-web": "I suoi ricambi escono da questo ordine. Puoi chiedere all'assistente di rimetterlo.",
-    "last": "È l'unico veicolo rimasto: l'ordine viene annullato e a {company} non arriva nulla.",
-    "last-web": "È l'unico veicolo rimasto: l'ordine viene annullato e a {company} non arriva nulla."
+    "description": "I suoi ricambi escono da questo ordine. Puoi chiedere all'assistente di rimetterlo.",
+    "last": "È l'unico veicolo rimasto: l'ordine viene annullato e a {company} non arriva nulla."
   }
 }

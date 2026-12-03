@@ -53,7 +53,7 @@ test('takes a vehicle out of the order and keeps the parts chosen for the other'
 
   await golf.getByRole('button', { name: `Take ${GOLF} out of the order` }).click()
   const dialog = page.getByRole('alertdialog', { name: `Take ${GOLF} out of the order?` })
-  await expect(dialog).toContainText('You can ask the assistant on WhatsApp to put it back.')
+  await expect(dialog).toContainText('You can ask the assistant to put it back.')
   await dialog.getByRole('button', { name: 'Remove' }).click()
 
   await expect(golf).toBeHidden()

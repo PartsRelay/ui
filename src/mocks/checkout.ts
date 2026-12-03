@@ -83,7 +83,7 @@ function orderOf(token: string): MockOrder {
   if (token === EXPIRED || (chat !== null && !order)) {
     fail(404, 'checkout-not-found', 'The checkout link is not valid or has expired')
   }
-  // The order of a member: nothing to say on WhatsApp
+  // The order of a member: no chat to go back to
   if (order) return { ...order, chatUrl: null }
 
   const saved: Saved | undefined = demos((state) => state[token])

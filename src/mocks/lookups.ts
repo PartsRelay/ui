@@ -1,4 +1,5 @@
 import { subDays, subMinutes } from 'date-fns'
+import { v5 } from 'uuid'
 import {
   getGetApiV1LookupsLookupIdMockHandler,
   getPostApiV1LookupsMessageMockHandler,
@@ -307,20 +308,12 @@ function archive<T>(change: (state: Archive) => T): T {
 export const languageOf = (request: Request): Language =>
   request.headers.get('accept-language')?.startsWith('it') ? 1 : 0
 
-// A stable id shaped as a UUID, like the one the core gives a part
-function partId(lookupId: number, code: string, brand: string | null) {
-  const name = JSON.stringify([lookupId, code, brand])
-  const hex = [0x811c9dc5, 0x2c1b3c6d, 0x297a2d39, 0x6b43a9b5]
-    .map((seed) => {
-      let hash = seed
-      for (const char of name) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193)
+// The namespace the core names the parts in
+const PARTS = 'd7e23bdb-57e0-4db7-a501-c6b0c2f1f0f7'
 
-      return (hash >>> 0).toString(16).padStart(8, '0')
-    })
-    .join('')
-
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`
-}
+// The id the core gives a part of a search
+const partId = (lookupId: number, code: string, brand: string | null) =>
+  v5(JSON.stringify([lookupId, code, brand]), PARTS)
 
 export function categoriesOf(lookupId: number, nodeIds: string[], language: Language) {
   return nodeIds.map((id) => {

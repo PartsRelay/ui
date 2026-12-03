@@ -48,7 +48,7 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
 
     return (
       <li
-        key={article.key}
+        key={article.id}
         className={cn(
           'flex items-center justify-between gap-3 px-3 py-2.5',
           article.original && 'bg-muted/50'
@@ -81,9 +81,9 @@ export function CheckoutForm({ token, checkout }: CheckoutFormProps) {
           {(field) => (
             <QuantityStepper
               name={name}
-              value={field.state.value[article.key] ?? 0}
+              value={field.state.value[article.id] ?? 0}
               onChange={(quantity) =>
-                field.handleChange({ ...field.state.value, [article.key]: quantity })
+                field.handleChange({ ...field.state.value, [article.id]: quantity })
               }
             />
           )}

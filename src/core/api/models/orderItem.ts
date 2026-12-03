@@ -6,6 +6,8 @@
  */
 
 export interface OrderItem {
+  /** The id of the part in the results of its search */
+  id: string;
   lookupId: number;
   original: boolean;
   code: string;

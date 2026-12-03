@@ -307,7 +307,22 @@ function archive<T>(change: (state: Archive) => T): T {
 export const languageOf = (request: Request): Language =>
   request.headers.get('accept-language')?.startsWith('it') ? 1 : 0
 
-export function categoriesOf(nodeIds: string[], language: Language) {
+// A stable id shaped as a UUID, like the one the core gives a part
+function partId(lookupId: number, code: string, brand: string | null) {
+  const name = JSON.stringify([lookupId, code, brand])
+  const hex = [0x811c9dc5, 0x2c1b3c6d, 0x297a2d39, 0x6b43a9b5]
+    .map((seed) => {
+      let hash = seed
+      for (const char of name) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193)
+
+      return (hash >>> 0).toString(16).padStart(8, '0')
+    })
+    .join('')
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`
+}
+
+export function categoriesOf(lookupId: number, nodeIds: string[], language: Language) {
   return nodeIds.map((id) => {
     const { name, units } = CATALOG[id]!
 
@@ -320,10 +335,12 @@ export function categoriesOf(nodeIds: string[], language: Language) {
         imageUrl: unit.image ? imageOf('source') : null,
         thumbnailUrl: unit.image ? imageOf('250') : null,
         original: unit.original.map((part) => ({
+          id: partId(lookupId, part.code, null),
           code: part.code,
           name: part.name[language],
           position: part.position,
           aftermarket: part.aftermarket.map(([brand, code, description]) => ({
+            id: partId(lookupId, code, brand),
             brand,
             code,
             description,
@@ -349,7 +366,8 @@ function lookupOf(stored: Stored, language: Language): LookupObject {
     status,
     searcher: gone ? null : searcher,
     ...(details && { vehicleDescription: vehicleOf(lookup)?.description ?? null }),
-    ...(details && status === 'done' && { categories: categoriesOf(lookup.nodeIds, language) }),
+    ...(details &&
+      status === 'done' && { categories: categoriesOf(lookup.id, lookup.nodeIds, language) }),
   }
 }
 

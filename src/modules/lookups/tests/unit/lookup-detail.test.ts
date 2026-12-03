@@ -66,17 +66,7 @@ describe('lookup detail', () => {
               full: 'https://images.example/source/115-10.png',
               thumbnail: 'https://images.example/250/115-10.png',
             },
-            parts: [
-              {
-                code: '2116445',
-                name: 'Oil filter',
-                position: '3',
-                aftermarket: [
-                  { code: 'W 7015', brand: 'MANN-FILTER', description: 'Oil filter' },
-                  { code: 'F 026 407 209', brand: 'BOSCH', description: null },
-                ],
-              },
-            ],
+            parts: unitFixture().original,
           },
         ],
       },

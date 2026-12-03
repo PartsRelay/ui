@@ -6,6 +6,8 @@
  */
 
 export interface IamPart {
+  /** The same for the same search, code and brand */
+  id: string;
   code: string;
   /** @nullable */
   brand: string | null;

@@ -6,19 +6,7 @@
  */
 
 export type PostApiV1CheckoutsTokenConfirmBodyItemsItem = {
-  /** @minimum 0 */
-  lookupId: number;
-  /**
-     * @minLength 1
-     * @maxLength 64
-     */
-  code: string;
-  /**
-     * @minLength 1
-     * @maxLength 64
-     * @nullable
-     */
-  brand?: string | null;
+  id: string;
   /**
      * @minimum 1
      * @maximum 99

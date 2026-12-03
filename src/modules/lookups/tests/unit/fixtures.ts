@@ -9,12 +9,23 @@ export function unitFixture(overrides: Partial<CatalogUnit> = {}): CatalogUnit {
     thumbnailUrl: 'https://images.example/250/115-10.png',
     original: [
       {
+        id: 'b1c5ee8a-56a4-5a4c-8f3e-0d4bc1f1a001',
         code: '2116445',
         name: 'Oil filter',
         position: '3',
         aftermarket: [
-          { code: 'W 7015', brand: 'MANN-FILTER', description: 'Oil filter' },
-          { code: 'F 026 407 209', brand: 'BOSCH', description: null },
+          {
+            id: 'b1c5ee8a-56a4-5a4c-8f3e-0d4bc1f1a002',
+            code: 'W 7015',
+            brand: 'MANN-FILTER',
+            description: 'Oil filter',
+          },
+          {
+            id: 'b1c5ee8a-56a4-5a4c-8f3e-0d4bc1f1a003',
+            code: 'F 026 407 209',
+            brand: 'BOSCH',
+            description: null,
+          },
         ],
       },
     ],

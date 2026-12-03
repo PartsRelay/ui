@@ -13,11 +13,21 @@ import {
   unavailable,
 } from '@/modules/checkout/core/checkout'
 
-const part = (code: string, matches: [brand: string | null, code: string][] = []) => ({
+// Like the id the core gives a part of a search
+const idOf = (lookupId: number, code: string, brand: string | null = null) =>
+  `${lookupId}|${brand ?? ''}|${code}`
+
+const part = (
+  lookupId: number,
+  code: string,
+  matches: [brand: string | null, code: string][] = []
+) => ({
+  id: idOf(lookupId, code),
   code,
   name: `Part ${code}`,
   position: '4',
   aftermarket: matches.map(([brand, match]) => ({
+    id: idOf(lookupId, match, brand),
     brand,
     code: match,
     description: null,
@@ -45,12 +55,12 @@ const brakes: Search['categories'] = [
     name: 'Front brake pads',
     units: [
       unit('Front brakes', [
-        part('77367141', [
+        part(7, '77367141', [
           ['BREMBO', 'P 23 141'],
           [null, 'GDB1891'],
         ]),
       ]),
-      unit(null, [part('46402682')]),
+      unit(null, [part(7, '46402682')]),
       unit('Empty', []),
     ],
   },
@@ -79,7 +89,11 @@ const golf = search(9, {
   vin: 'WVWZZZAUZHW204411',
   query: 'Oil filter',
   categories: [
-    { id: 'g1', name: 'Oil filter', units: [unit(null, [part('46402682'), part('46402682')])] },
+    {
+      id: 'g1',
+      name: 'Oil filter',
+      units: [unit(null, [part(9, '46402682'), part(9, '46402682')])],
+    },
   ],
 })
 
@@ -90,7 +104,7 @@ describe('checkoutView', () => {
     expect(view.articles).toEqual(
       [
         {
-          key: '7|OEM|77367141',
+          id: idOf(7, '77367141'),
           lookupId: 7,
           original: true,
           code: '77367141',
@@ -98,7 +112,7 @@ describe('checkoutView', () => {
           description: 'Part 77367141',
         },
         {
-          key: '7|BREMBO|P 23 141',
+          id: idOf(7, 'P 23 141', 'BREMBO'),
           lookupId: 7,
           original: false,
           code: 'P 23 141',
@@ -106,7 +120,7 @@ describe('checkoutView', () => {
           description: null,
         },
         {
-          key: '7||GDB1891',
+          id: idOf(7, 'GDB1891'),
           lookupId: 7,
           original: false,
           code: 'GDB1891',
@@ -114,7 +128,7 @@ describe('checkoutView', () => {
           description: null,
         },
         {
-          key: '7|OEM|46402682',
+          id: idOf(7, '46402682'),
           lookupId: 7,
           original: true,
           code: '46402682',
@@ -122,7 +136,7 @@ describe('checkoutView', () => {
           description: 'Part 46402682',
         },
         {
-          key: '9|OEM|46402682',
+          id: idOf(9, '46402682'),
           lookupId: 9,
           original: true,
           code: '46402682',
@@ -160,17 +174,17 @@ describe('checkoutView', () => {
 
   it('orders the quantities of the parts still on the page only', () => {
     const quantities = {
-      '7|OEM|77367141': 2,
-      '7||GDB1891': 1,
-      '9|OEM|46402682': 3,
+      [idOf(7, '77367141')]: 2,
+      [idOf(7, 'GDB1891')]: 1,
+      [idOf(9, '46402682')]: 3,
       // A vehicle taken out of the order meanwhile
-      '5|OEM|55256470': 4,
+      [idOf(5, '55256470')]: 4,
     }
 
     expect(orderItems(view.articles, quantities)).toEqual([
-      { lookupId: 7, code: '77367141', brand: null, quantity: 2 },
-      { lookupId: 7, code: 'GDB1891', brand: null, quantity: 1 },
-      { lookupId: 9, code: '46402682', brand: null, quantity: 3 },
+      { id: idOf(7, '77367141'), quantity: 2 },
+      { id: idOf(7, 'GDB1891'), quantity: 1 },
+      { id: idOf(9, '46402682'), quantity: 3 },
     ])
     expect(pieces(view.articles, quantities)).toBe(6)
     expect(pieces(view.articles, {})).toBe(0)
@@ -181,6 +195,7 @@ describe('checkoutView', () => {
 
   it('names the parts ordered under the vehicle they are for', () => {
     const item = (lookupId: number, code: string) => ({
+      id: idOf(lookupId, code),
       lookupId,
       original: true,
       code,

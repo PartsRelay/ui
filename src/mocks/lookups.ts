@@ -1,4 +1,5 @@
 import { subDays, subMinutes } from 'date-fns'
+import { v5 } from 'uuid'
 import {
   getGetApiV1LookupsLookupIdMockHandler,
   getPostApiV1LookupsMessageMockHandler,
@@ -307,7 +308,14 @@ function archive<T>(change: (state: Archive) => T): T {
 export const languageOf = (request: Request): Language =>
   request.headers.get('accept-language')?.startsWith('it') ? 1 : 0
 
-export function categoriesOf(nodeIds: string[], language: Language) {
+// The namespace the core names the parts in
+const PARTS = 'd7e23bdb-57e0-4db7-a501-c6b0c2f1f0f7'
+
+// The id the core gives a part of a search
+const partId = (lookupId: number, code: string, brand: string | null) =>
+  v5(JSON.stringify([lookupId, code, brand]), PARTS)
+
+export function categoriesOf(lookupId: number, nodeIds: string[], language: Language) {
   return nodeIds.map((id) => {
     const { name, units } = CATALOG[id]!
 
@@ -320,10 +328,12 @@ export function categoriesOf(nodeIds: string[], language: Language) {
         imageUrl: unit.image ? imageOf('source') : null,
         thumbnailUrl: unit.image ? imageOf('250') : null,
         original: unit.original.map((part) => ({
+          id: partId(lookupId, part.code, null),
           code: part.code,
           name: part.name[language],
           position: part.position,
           aftermarket: part.aftermarket.map(([brand, code, description]) => ({
+            id: partId(lookupId, code, brand),
             brand,
             code,
             description,
@@ -349,7 +359,8 @@ function lookupOf(stored: Stored, language: Language): LookupObject {
     status,
     searcher: gone ? null : searcher,
     ...(details && { vehicleDescription: vehicleOf(lookup)?.description ?? null }),
-    ...(details && status === 'done' && { categories: categoriesOf(lookup.nodeIds, language) }),
+    ...(details &&
+      status === 'done' && { categories: categoriesOf(lookup.id, lookup.nodeIds, language) }),
   }
 }
 

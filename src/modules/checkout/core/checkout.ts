@@ -15,10 +15,10 @@ export const checkoutSearchSchema = z.object({ token: z.string().catch('') })
 
 type Stock = { price: string | null; currency: string | null; available: number | null }
 
-// A part that can be ordered, known by the search, brand and code it has
-export type Article = Omit<OrderItem, 'quantity'> & Stock & { key: string }
+// A part that can be ordered, known by its id in the results of its search
+export type Article = Omit<OrderItem, 'quantity'> & Stock
 
-// How many pieces of each article, by its key
+// How many pieces of each article, by its id
 export type Quantities = Record<string, number>
 
 const stockOf = ({ price = null, currency = null, available = null }: Partial<Stock>) => ({
@@ -26,15 +26,6 @@ const stockOf = ({ price = null, currency = null, available = null }: Partial<St
   currency,
   available,
 })
-
-// The identity the core checks when the order is confirmed
-export const articleKey = ({
-  lookupId,
-  original,
-  brand,
-  code,
-}: Pick<OrderItem, 'lookupId' | 'original' | 'brand' | 'code'>) =>
-  [lookupId, original ? 'OEM' : (brand ?? ''), code].join('|')
 
 export type PartView = { key: string; position: string | null; articles: Article[] }
 
@@ -52,16 +43,13 @@ export const vehicleTitle = ({ plate, vin, vehicleDescription }: Search) =>
 
 export function checkoutView({ searches }: Pick<CheckoutObject, 'searches'>): CheckoutView {
   const articles = new Map<string, Article>()
-  // A code listed twice for a search is one article
-  const listed = (article: Omit<Article, 'key'>) => {
-    const key = articleKey(article)
+  // A part listed twice for a search is one article
+  const listed = (article: Article) => {
+    if (articles.has(article.id)) return []
 
-    if (articles.has(key)) return []
+    articles.set(article.id, article)
 
-    const item = { ...article, key }
-    articles.set(key, item)
-
-    return [item]
+    return [article]
   }
   const vehicles = searches.map((search) => ({
     key: search.id,
@@ -72,6 +60,7 @@ export function checkoutView({ searches }: Pick<CheckoutObject, 'searches'>): Ch
         const parts = unit.original.flatMap((part, index) => {
           const shown = [
             ...listed({
+              id: part.id,
               lookupId: search.id,
               original: true,
               code: part.code,
@@ -79,8 +68,9 @@ export function checkoutView({ searches }: Pick<CheckoutObject, 'searches'>): Ch
               description: part.name,
               ...stockOf(part),
             }),
-            ...part.aftermarket.flatMap(({ code, brand, description, ...match }) =>
+            ...part.aftermarket.flatMap(({ id, code, brand, description, ...match }) =>
               listed({
+                id,
                 lookupId: search.id,
                 original: false,
                 code,
@@ -109,15 +99,15 @@ export function orderItems(
   articles: Article[],
   quantities: Quantities
 ): PostApiV1CheckoutsTokenConfirmBodyItemsItem[] {
-  return articles.flatMap(({ key, lookupId, code, brand }) => {
-    const quantity = quantities[key] ?? 0
+  return articles.flatMap(({ id }) => {
+    const quantity = quantities[id] ?? 0
 
-    return quantity > 0 ? [{ lookupId, code, brand, quantity }] : []
+    return quantity > 0 ? [{ id, quantity }] : []
   })
 }
 
 export function pieces(articles: Article[], quantities: Quantities) {
-  return articles.reduce((total, { key }) => total + (quantities[key] ?? 0), 0)
+  return articles.reduce((total, { id }) => total + (quantities[id] ?? 0), 0)
 }
 
 // The parts ordered, under the vehicle they are for

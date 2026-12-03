@@ -108,7 +108,7 @@ function viewOf(order: MockOrder, request: Request): CheckoutObject {
     chatUrl: order.chatUrl,
     searches: order.searches.map(({ nodeIds, ...search }) => ({
       ...search,
-      categories: open ? stocked(categoriesOf(nodeIds, languageOf(request))) : [],
+      categories: open ? stocked(categoriesOf(search.id, nodeIds, languageOf(request))) : [],
     })),
     items: order.items,
   }
@@ -132,13 +132,15 @@ function offers(order: CheckoutObject): Omit<OrderItem, 'quantity'>[] {
       .flatMap((unit) => unit.original)
       .flatMap((part) => [
         {
+          id: part.id,
           lookupId: search.id,
           original: true,
           code: part.code,
           brand: null,
           description: part.name,
         },
-        ...part.aftermarket.map(({ code, brand, description }) => ({
+        ...part.aftermarket.map(({ id, code, brand, description }) => ({
+          id,
           lookupId: search.id,
           original: false,
           code,
@@ -155,15 +157,13 @@ function ordered(view: CheckoutObject, picks: unknown): OrderItem[] {
   if (items.length === 0) return rejected('items', 'array.minLength')
   if (items.length > MAX_ITEMS) return rejected('items', 'array.maxLength')
 
-  return items.map(({ lookupId, code, brand = null, quantity }, index) => {
-    const offer = offers(view).find(
-      (item) => item.lookupId === lookupId && item.code === code && item.brand === brand
-    )
+  return items.map(({ id, quantity }, index) => {
+    const offer = offers(view).find((item) => item.id === id)
 
     if (!Number.isInteger(quantity) || quantity < 1)
       return rejected(`items.${index}.quantity`, 'min')
     if (quantity > MAX_QUANTITY) return rejected(`items.${index}.quantity`, 'max')
-    if (!offer) return rejected(`items.${index}.code`, 'offered')
+    if (!offer) return rejected(`items.${index}.id`, 'offered')
 
     return { ...offer, quantity }
   })

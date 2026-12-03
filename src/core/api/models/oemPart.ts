@@ -7,6 +7,8 @@
 import type { IamPart } from './iamPart';
 
 export interface OemPart {
+  /** The same for the same search, code and brand */
+  id: string;
   code: string;
   /** @nullable */
   name: string | null;
